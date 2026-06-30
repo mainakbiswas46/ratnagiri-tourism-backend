@@ -1,6 +1,9 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 from sqlalchemy import text
 from app import db
+
+from google.oauth2 import id_token
+from google.auth.transport import requests as grequests
 
 bp = Blueprint('main', __name__)
 
@@ -34,3 +37,585 @@ def get_eco():
         return jsonify([dict(row) for row in result]), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+@bp.route('/api/locations/register', methods=['POST'])
+def register_location():
+    try:
+        data = request.get_json()
+
+        query = text("""
+    INSERT INTO pending_locations (
+
+        location_name,
+        located_in,
+        village_name,
+        taluka_name,
+        district_name,
+
+        nearest_landmark,
+        attraction_type,
+
+        road_condition,
+        signboards_available,
+        public_transport,
+        nearest_bus_stand,
+        nearest_railway_station,
+
+        parking_space,
+        food_stalls,
+        amenities_available,
+
+        owned_by,
+        managed_by,
+
+        entry_fee,
+        entry_fee_amount,
+        visiting_hours,
+        seasonal_availability,
+        peak_period,
+        avg_time_spent,
+        visitor_type,
+        crowd_level,
+        site_activities,
+
+        formal_regulations,
+        local_residents_involved,
+        job_type,
+        suggestions_improvements,
+
+        email_address,
+        user_description,
+        google_maps_link,
+
+        photo_location,
+        site_photos
+
+    )
+    VALUES (
+
+        :location_name,
+        :located_in,
+        :village_name,
+        :taluka_name,
+        :district_name,
+
+        :nearest_landmark,
+        :attraction_type,
+
+        :road_condition,
+        :signboards_available,
+        :public_transport,
+        :nearest_bus_stand,
+        :nearest_railway_station,
+
+        :parking_space,
+        :food_stalls,
+        :amenities_available,
+
+        :owned_by,
+        :managed_by,
+
+        :entry_fee,
+        :entry_fee_amount,
+        :visiting_hours,
+        :seasonal_availability,
+        :peak_period,
+        :avg_time_spent,
+        :visitor_type,
+        :crowd_level,
+        :site_activities,
+
+        :formal_regulations,
+        :local_residents_involved,
+        :job_type,
+        :suggestions_improvements,
+
+        :email_address,
+        :user_description,
+        :google_maps_link,
+
+        :photo_location,
+        :site_photos
+
+    )
+""")
+
+        db.session.execute(query, {
+
+    # Basic Information
+    "location_name": data.get("location_name"),
+    "located_in": data.get("located_in"),
+    "village_name": data.get("village_name"),
+    "taluka_name": data.get("taluka_name"),
+    "district_name": data.get("district_name", "Ratnagiri"),
+
+    # Accessibility
+    "nearest_landmark": data.get("nearest_landmark"),
+    "attraction_type": data.get("attraction_type"),
+    "road_condition": data.get("road_condition"),
+    "signboards_available": data.get("signboards_available"),
+    "public_transport": data.get("public_transport"),
+    "nearest_bus_stand": data.get("nearest_bus_stand"),
+    "nearest_railway_station": data.get("nearest_railway_station"),
+
+    # Tourism Facilities
+    "parking_space": data.get("parking_space"),
+    "food_stalls": data.get("food_stalls"),
+    "amenities_available": data.get("amenities_available"),
+
+    # Management
+    "owned_by": data.get("owned_by"),
+    "managed_by": data.get("managed_by"),
+
+    # Visitor Information
+    "entry_fee": data.get("entry_fee"),
+    "entry_fee_amount": data.get("entry_fee_amount"),
+    "visiting_hours": data.get("visiting_hours"),
+    "seasonal_availability": data.get("seasonal_availability"),
+    "peak_period": data.get("peak_period"),
+    "avg_time_spent": data.get("avg_time_spent"),
+    "visitor_type": data.get("visitor_type"),
+    "crowd_level": data.get("crowd_level"),
+    "site_activities": data.get("site_activities"),
+
+    # Sustainability
+    "formal_regulations": data.get("formal_regulations"),
+    "local_residents_involved": data.get("local_residents_involved"),
+    "job_type": data.get("job_type"),
+    "suggestions_improvements": data.get("suggestions_improvements"),
+
+    # Contact
+    "email_address": data.get("email_address"),
+    "user_description": data.get("user_description"),
+    "google_maps_link": data.get("google_maps_link"),
+
+    # Photos
+    "photo_location": data.get("photo_location"),
+    "site_photos": data.get("site_photos")
+
+})
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Location submitted successfully. Waiting for admin approval."
+        }), 201
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+    
+@bp.route('/api/pending_locations', methods=['GET'])
+def get_pending_locations():
+    try:
+        result = db.session.execute(text("""
+            SELECT *
+            FROM pending_locations
+            ORDER BY submitted_at DESC
+        """)).mappings().all()
+
+        return jsonify([dict(row) for row in result]), 200
+
+    except Exception as e:
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@bp.route('/api/pending_homestays', methods=['GET'])
+def get_pending_homestays():
+    try:
+
+        result = db.session.execute(text("""
+            SELECT *
+            FROM pending_homestays
+            ORDER BY submitted_at DESC
+        """)).mappings().all()
+
+        return jsonify([dict(row) for row in result]), 200
+
+    except Exception as e:
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@bp.route('/api/pending_locations/<int:id>/approve', methods=['POST'])
+def approve_location(id):
+    try:
+        pending = db.session.execute(
+            text("SELECT * FROM pending_locations WHERE id=:id"),
+            {"id": id}
+        ).mappings().first()
+
+        if pending is None:
+            return jsonify({
+                "success": False,
+                "error": "Pending location not found."
+            }), 404
+
+        data = dict(pending)
+
+        data.pop("id", None)
+        data.pop("status", None)
+        data.pop("submitted_at", None)
+        data.pop("reviewed_at", None)
+        data.pop("reviewed_by", None)
+        data.pop("remarks", None)
+
+        columns = ", ".join(data.keys())
+        values = ", ".join([f":{k}" for k in data.keys()])
+
+        db.session.execute(
+            text(f"""
+                INSERT INTO locations ({columns})
+                VALUES ({values})
+            """),
+            data
+        )
+
+        db.session.execute(
+            text("DELETE FROM pending_locations WHERE id=:id"),
+            {"id": id}
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Location copied to locations table."
+        }), 200
+
+        
+
+    except Exception as e:
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@bp.route('/api/pending_homestays/<int:id>/approve', methods=['POST'])
+def approve_homestay(id):
+    try:
+
+        pending = db.session.execute(
+            text("SELECT * FROM pending_homestays WHERE id=:id"),
+            {"id": id}
+        ).mappings().first()
+
+        if pending is None:
+            return jsonify({
+                "success": False,
+                "error": "Pending homestay not found."
+            }), 404
+
+        data = dict(pending)
+
+        data.pop("id", None)
+        data.pop("status", None)
+        data.pop("submitted_at", None)
+        data.pop("reviewed_at", None)
+
+        columns = ", ".join(data.keys())
+        values = ", ".join([f":{k}" for k in data.keys()])
+
+        db.session.execute(
+            text(f"""
+                INSERT INTO homestays ({columns})
+                VALUES ({values})
+            """),
+            data
+        )
+
+        db.session.execute(
+            text("DELETE FROM pending_homestays WHERE id=:id"),
+            {"id": id}
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Homestay copied to homestays table."
+        }), 200
+
+    except Exception as e:
+
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@bp.route('/api/pending_homestays/<int:id>/reject', methods=['POST'])
+def reject_homestay(id):
+    try:
+
+        db.session.execute(
+            text("""
+                DELETE FROM pending_homestays
+                WHERE id = :id
+            """),
+            {"id": id}
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Homestay rejected and removed successfully."
+        }), 200
+
+    except Exception as e:
+
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@bp.route('/api/pending_locations/<int:id>/reject', methods=['POST'])
+def reject_location(id):
+    try:
+
+        db.session.execute(
+            text("""
+                DELETE FROM pending_locations
+                WHERE id = :id
+            """),
+            {"id": id}
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Location rejected and removed successfully."
+        }), 200
+
+    except Exception as e:
+
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500 
+
+@bp.route('/api/homestays/register', methods=['POST'])
+def register_homestay():
+    try:
+
+        data = request.get_json()
+
+        query = text("""
+            INSERT INTO pending_homestays (
+
+                homestay_name,
+                owner_name,
+                phone_number,
+                situated_in,
+                village_town_city,
+                taluka_name,
+                district_name,
+
+                live_on_premises,
+                unit_type,
+                homestay_type,
+                discoverable_google_map,
+                photo_homestay,
+                registered_mtdc,
+
+                accept_bookings,
+                booking_app,
+                listed_booking_airbnb,
+                photo_price_list,
+
+                facilities_services,
+                digital_payments_upi,
+                cancellation_policy,
+                veg_meals,
+                both_veg_nonveg,
+
+                tourist_attractions,
+                guidance_provided,
+                guides_available,
+                local_experiences,
+
+                social_media_page,
+                amenities_photos,
+                google_map_link
+
+            )
+
+            VALUES (
+
+                :homestay_name,
+                :owner_name,
+                :phone_number,
+                :situated_in,
+                :village_town_city,
+                :taluka_name,
+                :district_name,
+
+                :live_on_premises,
+                :unit_type,
+                :homestay_type,
+                :discoverable_google_map,
+                :photo_homestay,
+                :registered_mtdc,
+
+                :accept_bookings,
+                :booking_app,
+                :listed_booking_airbnb,
+                :photo_price_list,
+
+                :facilities_services,
+                :digital_payments_upi,
+                :cancellation_policy,
+                :veg_meals,
+                :both_veg_nonveg,
+
+                :tourist_attractions,
+                :guidance_provided,
+                :guides_available,
+                :local_experiences,
+
+                :social_media_page,
+                :amenities_photos,
+                :google_map_link
+
+            )
+        """)
+
+        db.session.execute(query, {
+
+            "homestay_name": data.get("homestay_name"),
+            "owner_name": data.get("owner_name"),
+            "phone_number": data.get("phone_number"),
+            "situated_in": data.get("situated_in"),
+            "village_town_city": data.get("village_name"),
+            "taluka_name": data.get("taluka_name"),
+            "district_name": data.get("district_name", "Ratnagiri"),
+
+            "live_on_premises": data.get("live_on_premises"),
+            "unit_type": data.get("homestay_unit_type"),
+            "homestay_type": data.get("homestay_type"),
+            "discoverable_google_map": data.get("google_maps_discoverable"),
+            "photo_homestay": data.get("photo_location"),
+            "registered_mtdc": data.get("mtdc_registered"),
+
+            "accept_bookings": data.get("booking_method"),
+            "booking_app": data.get("booking_app_name"),
+            "listed_booking_airbnb": data.get("listed_on_booking_platform"),
+            "photo_price_list": data.get("price_list"),
+
+            "facilities_services": data.get("facilities_services"),
+            "digital_payments_upi": data.get("digital_payment"),
+            "cancellation_policy": data.get("cancellation_policy"),
+            "veg_meals": data.get("vegetarian_meals"),
+            "both_veg_nonveg": data.get("non_vegetarian_meals"),
+
+            "tourist_attractions": data.get("nearby_attractions"),
+            "guidance_provided": data.get("guidance_available"),
+            "guides_available": data.get("guides_available"),
+            "local_experiences": data.get("local_experiences"),
+
+            "social_media_page": data.get("social_media_link"),
+            "amenities_photos": data.get("homestay_photos"),
+            "google_map_link": data.get("google_maps_link")
+
+        })
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Homestay submitted successfully. Waiting for admin approval."
+        }), 201
+
+    except Exception as e:
+
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+
+@bp.route('/api/auth/google', methods=['POST'])
+def google_login():
+
+    try:
+
+        data = request.get_json()
+
+        credential = data.get("credential")
+
+        if not credential:
+
+            return jsonify({
+                "success": False,
+                "error": "Missing Google credential."
+            }), 400
+
+        idinfo = id_token.verify_oauth2_token(
+
+            credential,
+            grequests.Request(),
+            "115345881365-6h9fghgg0gf2pohug60sqfoclult7lqv.apps.googleusercontent.com"
+
+        )
+
+        email = idinfo["email"]
+
+        user = db.session.execute(
+
+            text("""
+                select
+                    full_name,
+                    email,
+                    role
+                from users
+                where email = :email
+            """),
+
+            {
+                "email": email
+            }
+
+        ).mappings().first()
+
+        if user is None:
+
+            return jsonify({
+
+                "success": False,
+                "error": "Access denied."
+
+            }), 403
+
+        return jsonify({
+
+            "success": True,
+            "name": user["full_name"],
+            "email": user["email"],
+            "role": user["role"]
+
+        }), 200
+
+    except Exception as e:
+
+        return jsonify({
+
+            "success": False,
+            "error": str(e)
+
+        }), 500
