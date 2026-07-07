@@ -9,9 +9,12 @@ SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 def get_drive_service():
     credentials_path = os.getenv(
-        "GOOGLE_APPLICATION_CREDENTIALS",
-        "service-account.json"
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "/etc/secrets/service-account.json"
     )
+
+    if not os.path.exists(credentials_path):
+        credentials_path = "service-account.json"
 
     credentials = service_account.Credentials.from_service_account_file(
         credentials_path,
