@@ -63,7 +63,7 @@ def get_images_from_folder(folder_id):
     for file in results.get("files", []):
         images.append({
             "name": file["name"],
-            "url": f"https://drive.google.com/uc?export=view&id={file['id']}"
+            "url": f"https://lh3.googleusercontent.com/d/{file['id']}"
         })
 
     return images
