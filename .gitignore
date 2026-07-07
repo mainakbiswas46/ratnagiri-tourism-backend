@@ -22,3 +22,6 @@ venv.bak/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+service-account.json
+tourism_backup.sql

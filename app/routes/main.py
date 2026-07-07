@@ -5,6 +5,8 @@ from app import db
 from google.oauth2 import id_token
 from google.auth.transport import requests as grequests
 
+from app.drive_service import find_folder_by_name, get_images_from_folder
+
 bp = Blueprint('main', __name__)
 
 @bp.route('/', methods=['GET'])
@@ -618,4 +620,33 @@ def google_login():
             "success": False,
             "error": str(e)
 
+        }), 500
+
+
+@bp.route('/api/location-photos/<path:location_name>', methods=['GET'])
+def get_location_photos(location_name):
+
+    try:
+
+        folder_id = find_folder_by_name(location_name)
+
+        if folder_id is None:
+
+            return jsonify({
+                "success": False,
+                "error": "Folder not found."
+            }), 404
+
+        images = get_images_from_folder(folder_id)
+
+        return jsonify({
+            "success": True,
+            "photos": images
+        }), 200
+
+    except Exception as e:
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
         }), 500
