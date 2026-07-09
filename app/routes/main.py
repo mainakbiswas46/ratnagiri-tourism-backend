@@ -57,6 +57,65 @@ def get_eco():
         return jsonify([dict(row) for row in result]), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    
+
+@bp.route('/api/dashboard', methods=['GET'])
+def get_dashboard():
+    try:
+
+        locations = db.session.execute(text("""
+            SELECT
+                id,
+                location_name,
+                village_name,
+                taluka_name,
+                district_name,
+                attraction_type,
+                nearest_landmark,
+                road_condition,
+                signboards_available,
+                seasonal_availability,
+                avg_time_spent,
+                photo_location
+            FROM locations
+        """)).mappings().all()
+
+        homestays = db.session.execute(text("""
+            SELECT
+                id,
+                homestay_name,
+                owner_name,
+                phone_number,
+                village_town_city,
+                taluka_name,
+                homestay_type,
+                facilities_services,
+                photo_homestay
+            FROM homestays
+        """)).mappings().all()
+
+        eco = db.session.execute(text("""
+            SELECT *
+            FROM eco_and_water
+        """)).mappings().all()
+
+        return jsonify({
+
+            "locations": [dict(row) for row in locations],
+
+            "homestays": [dict(row) for row in homestays],
+
+            "eco": [dict(row) for row in eco]
+
+        }), 200
+
+    except Exception as e:
+
+        return jsonify({
+
+            "error": str(e)
+
+        }), 500
 
 @bp.route('/api/locations/register', methods=['POST'])
 def register_location():
