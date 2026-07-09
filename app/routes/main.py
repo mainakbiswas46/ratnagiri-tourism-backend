@@ -1,12 +1,15 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 from sqlalchemy import text
 from app import db
 
 from google.oauth2 import id_token
 from google.auth.transport import requests as grequests
 
-from app.drive_service import find_folder_by_name, get_images_from_folder
-
+from app.drive_service import (
+    find_folder_by_name,
+    get_images_from_folder,
+    get_image_bytes,
+)
 bp = Blueprint('main', __name__)
 
 @bp.route('/', methods=['GET'])
@@ -19,7 +22,22 @@ def index():
 @bp.route('/api/locations', methods=['GET'])
 def get_locations():
     try:
-        result = db.session.execute(text("SELECT * FROM locations")).mappings().all()
+        result = db.session.execute(text("""
+SELECT
+    id,
+    location_name,
+    village_name,
+    taluka_name,
+    district_name,
+    attraction_type,
+    nearest_landmark,
+    road_condition,
+    signboards_available,
+    seasonal_availability,
+    avg_time_spent,
+    photo_location
+FROM locations
+""")).mappings().all()
         return jsonify([dict(row) for row in result]), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -626,18 +644,25 @@ def google_login():
 @bp.route('/api/location-photos/<path:location_name>', methods=['GET'])
 def get_location_photos(location_name):
 
+    print("REQUESTED LOCATION =", repr(location_name))
+
     try:
 
         folder_id = find_folder_by_name(location_name)
 
-        if folder_id is None:
+        print("FOLDER ID =", folder_id)
 
+        if folder_id is None:
             return jsonify({
                 "success": False,
                 "error": "Folder not found."
             }), 404
 
         images = get_images_from_folder(folder_id)
+
+        for photo in images:
+            file_id = photo["url"].split("/")[-1]
+            photo["url"] = request.host_url.rstrip("/") + "/api/photo/" + file_id
 
         return jsonify({
             "success": True,
@@ -646,6 +671,26 @@ def get_location_photos(location_name):
 
     except Exception as e:
 
+        print(e)
+
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+
+@bp.route("/api/photo/<file_id>")
+def get_photo(file_id):
+    try:
+        image = get_image_bytes(file_id)
+
+        return send_file(
+            image,
+            mimetype="image/jpeg",
+            download_name=f"{file_id}.jpg"
+        )
+
+    except Exception as e:
         return jsonify({
             "success": False,
             "error": str(e)

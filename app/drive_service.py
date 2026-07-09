@@ -1,7 +1,9 @@
 import os
+import io
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
+from googleapiclient.http import MediaIoBaseDownload
 
 
 SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
@@ -30,6 +32,7 @@ def get_drive_service():
     return service
 
 def find_folder_by_name(folder_name):
+    print("Searching:", repr(folder_name))
     service = get_drive_service()
 
     results = service.files().list(
@@ -40,6 +43,7 @@ def find_folder_by_name(folder_name):
     target = folder_name.strip().lower()
 
     for folder in results.get("files", []):
+        print("Drive folder:", repr(folder["name"]))
         current = folder["name"].strip().lower()
 
         if current == target:
@@ -67,3 +71,21 @@ def get_images_from_folder(folder_id):
         })
 
     return images
+
+def get_image_bytes(file_id):
+    service = get_drive_service()
+
+    request = service.files().get_media(fileId=file_id)
+
+    file_data = io.BytesIO()
+
+    downloader = MediaIoBaseDownload(file_data, request)
+
+    done = False
+
+    while not done:
+        status, done = downloader.next_chunk()
+
+    file_data.seek(0)
+
+    return file_data
