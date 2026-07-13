@@ -5,6 +5,8 @@ from app import db
 from google.oauth2 import id_token
 from google.auth.transport import requests as grequests
 
+from app.utils.map_utils import extract_coordinates_from_google_maps
+
 from app.drive_service import (
     find_folder_by_name,
     get_images_from_folder,
@@ -35,7 +37,9 @@ SELECT
     signboards_available,
     seasonal_availability,
     avg_time_spent,
-    photo_location
+    photo_location,
+    latitude,
+    longitude
 FROM locations
 """)).mappings().all()
         return jsonify([dict(row) for row in result]), 200
@@ -76,23 +80,27 @@ def get_dashboard():
                 signboards_available,
                 seasonal_availability,
                 avg_time_spent,
-                photo_location
+                photo_location,
+                latitude,
+                longitude
             FROM locations
         """)).mappings().all()
 
         homestays = db.session.execute(text("""
-            SELECT
-                id,
-                homestay_name,
-                owner_name,
-                phone_number,
-                village_town_city,
-                taluka_name,
-                homestay_type,
-                facilities_services,
-                photo_homestay
-            FROM homestays
-        """)).mappings().all()
+    SELECT
+        id,
+        homestay_name,
+        owner_name,
+        phone_number,
+        village_town_city,
+        taluka_name,
+        homestay_type,
+        facilities_services,
+        photo_homestay,
+        latitude,
+        longitude
+    FROM homestays
+""")).mappings().all()
 
         eco = db.session.execute(text("""
             SELECT *
@@ -121,6 +129,15 @@ def get_dashboard():
 def register_location():
     try:
         data = request.get_json()
+        google_maps_link = data.get("google_maps_link")
+
+        try:
+            latitude, longitude = extract_coordinates_from_google_maps(
+            google_maps_link
+    )
+        except Exception:
+            latitude = None
+            longitude = None
 
         query = text("""
     INSERT INTO pending_locations (
@@ -165,6 +182,8 @@ def register_location():
         email_address,
         user_description,
         google_maps_link,
+        latitude,
+        longitude,
 
         photo_location,
         site_photos
@@ -212,7 +231,8 @@ def register_location():
         :email_address,
         :user_description,
         :google_maps_link,
-
+        :latitude,
+        :longitude,
         :photo_location,
         :site_photos
 
@@ -267,6 +287,10 @@ def register_location():
     "email_address": data.get("email_address"),
     "user_description": data.get("user_description"),
     "google_maps_link": data.get("google_maps_link"),
+    "latitude": latitude,
+    "longitude": longitude,
+
+    
 
     # Photos
     "photo_location": data.get("photo_location"),
@@ -287,6 +311,8 @@ def register_location():
             "success": False,
             "error": str(e)
         }), 500
+
+        
     
 @bp.route('/api/pending_locations', methods=['GET'])
 def get_pending_locations():
@@ -494,6 +520,16 @@ def register_homestay():
 
         data = request.get_json()
 
+        google_map_link = data.get("google_maps_link")
+
+        try:
+            latitude, longitude = extract_coordinates_from_google_maps(
+            google_map_link
+    )
+        except Exception:
+            latitude = None
+            longitude = None
+
         query = text("""
             INSERT INTO pending_homestays (
 
@@ -530,7 +566,9 @@ def register_homestay():
 
                 social_media_page,
                 amenities_photos,
-                google_map_link
+                google_map_link,
+                latitude,
+                longitude
 
             )
 
@@ -569,7 +607,9 @@ def register_homestay():
 
                 :social_media_page,
                 :amenities_photos,
-                :google_map_link
+                :google_map_link,
+                :latitude,
+                :longitude
 
             )
         """)
@@ -609,7 +649,9 @@ def register_homestay():
 
             "social_media_page": data.get("social_media_link"),
             "amenities_photos": data.get("homestay_photos"),
-            "google_map_link": data.get("google_maps_link")
+            "google_map_link": data.get("google_maps_link"),
+            "latitude": latitude,
+            "longitude": longitude
 
         })
         db.session.commit()
